@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.svg" width="128" alt="anomis"></p>
+<p align="center"><img src="assets/logo.png" width="420" alt="Anomis"></p>
 
 # anomis
 
