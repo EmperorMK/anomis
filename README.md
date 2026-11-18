@@ -12,6 +12,12 @@ two fully decoupled) — but anyone can drive it standalone.
 The twelve tools: `probe`, `scan-secrets`, `auth`, `cred`, `sweep`, `nuclei`,
 `finding`, `ledger`, `ports`, `enum`, `ldap`, `kerb`.
 
+## Install
+
+`sh <(curl -sSL https://gitlab.com/emperormk01/anomis/-/raw/main/install.sh)` fetches the latest release, verifies its checksum and installs to `~/.local/bin`. Flags: `--packed` (UPX build), `--version vX.Y.Z`, `--bin DIR`.
+
+Until the host repo is public, export GITLAB_TOKEN (api scope) first.
+
 ## Build
 
 ```sh
