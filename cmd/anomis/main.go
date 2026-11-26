@@ -80,6 +80,9 @@ func main() {
 	case "engage":
 		engage(os.Args[2:])
 		return
+	case "serve":
+		serve()
+		return
 	case "version":
 		fmt.Println("anomis " + version)
 		return
@@ -108,6 +111,7 @@ func usage() {
 		fmt.Printf("  %-13s %s\n", commandName(t), firstSentence(t.Description()))
 	}
 	fmt.Printf("  %-13s %s\n", "engage", "open, show or close the engagement the gate enforces")
+	fmt.Printf("  %-13s %s\n", "serve", "speak the model context protocol (mcp) over stdio")
 	fmt.Printf("  %-13s %s\n", "version", "print the version")
 	fmt.Println()
 	fmt.Println("an engagement must be open before probe, scan-secrets or any")
