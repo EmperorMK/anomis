@@ -28,11 +28,13 @@ type fakeTransport struct {
 	keys     []string
 	answers  map[string]fakeResponse
 	requests []string
+	agents   []string
 }
 
 // RoundTrip answers from the table.
 func (f *fakeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	f.requests = append(f.requests, req.URL.String())
+	f.agents = append(f.agents, req.Header.Get("User-Agent"))
 	for _, key := range f.keys {
 		if !strings.Contains(req.URL.String(), key) {
 			continue
@@ -207,5 +209,44 @@ func TestTheOptionsCarryTheirDefaults(t *testing.T) {
 	custom := Options{Timeout: time.Second, RetryBackoff: time.Millisecond}
 	if custom.timeout() != time.Second || custom.backoff() != time.Millisecond {
 		t.Errorf("the set values were not honoured: %s %s", custom.timeout(), custom.backoff())
+	}
+}
+
+// TestTheEngagementIdentityRidesEveryFetch: an engagement that declares a
+// User-Agent speaks with it everywhere, enum included, so the target's
+// logs and the record services' logs see one client. Without one the
+// shared default answers, never Go's own.
+func TestTheEngagementIdentityRidesEveryFetch(t *testing.T) {
+	hermetic(t)
+	if err := recon.SetActive(recon.Engagement{Target: "https://example.com", UserAgent: "audit/2026 (contact: lab@example.com)"}); err != nil {
+		t.Fatalf("SetActive: %v", err)
+	}
+	defer recon.Stop()
+
+	transport := &fakeTransport{keys: []string{"crt.sh"}, answers: map[string]fakeResponse{
+		"crt.sh": {status: http.StatusOK, body: "[]"},
+	}}
+	opts := Options{Transport: transport}
+
+	if _, _, err := fetch(context.Background(), opts, "https://crt.sh/?q=example.com", sourceCRTSH, 0); err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if len(transport.agents) != 1 {
+		t.Fatalf("%d requests sent, want 1", len(transport.agents))
+	}
+	if got := transport.agents[0]; got != "audit/2026 (contact: lab@example.com)" {
+		t.Fatalf("the fetch rode %q, want the engagement's identity", got)
+	}
+
+	// Without an engagement the shared default carries the request.
+	recon.Stop()
+	transport2 := &fakeTransport{keys: []string{"crt.sh"}, answers: map[string]fakeResponse{
+		"crt.sh": {status: http.StatusOK, body: "[]"},
+	}}
+	if _, _, err := fetch(context.Background(), Options{Transport: transport2}, "https://crt.sh/?q=example.com", sourceCRTSH, 0); err != nil {
+		t.Fatalf("fetch without engagement: %v", err)
+	}
+	if got := transport2.agents[0]; got != recon.DefaultUserAgent {
+		t.Fatalf("the identityless fetch rode %q, want the shared default", got)
 	}
 }

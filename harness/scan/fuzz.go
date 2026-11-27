@@ -212,8 +212,13 @@ func FuzzDetailed(ctx context.Context, opts FuzzOptions) (FuzzResult, error) {
 	}
 	marker := strings.ToLower(strings.TrimSpace(opts.Marker))
 	headers := map[string]string{}
+	// An engagement's declared identity outranks the caller's silence:
+	// with no User-Agent given, the request still says who it is instead
+	// of leaking Go's default client agent into the target's logs.
 	if agent := strings.TrimSpace(opts.UserAgent); agent != "" {
 		headers["User-Agent"] = agent
+	} else {
+		headers["User-Agent"] = recon.UserAgent()
 	}
 
 	state := &fuzzState{max: maxRequests}

@@ -27,7 +27,6 @@ import (
 
 	"anomis/harness/netguard"
 	"anomis/harness/recon"
-	"anomis/internal/build"
 )
 
 const (
@@ -43,10 +42,6 @@ const (
 	// server for the address, and that server holds the answer.
 	maxRedirects = 3
 )
-
-// userAgent identifies these requests the way the probe identifies its own.
-// Traffic that lands in someone else's logs should be findable in them.
-var userAgent = "anomis-recon/" + build.Version + " (+https://gitlab.com/emperormk01/anomis)"
 
 // Resolver is the DNS seam.
 //
@@ -151,7 +146,7 @@ func fetch(ctx context.Context, opts Options, rawurl string, source string, hops
 		if err != nil {
 			return 0, nil, fmt.Errorf("%s: build request: %w", source, err)
 		}
-		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("User-Agent", recon.UserAgent())
 		req.Header.Set("Accept", "application/json")
 
 		resp, err := client.Do(req)

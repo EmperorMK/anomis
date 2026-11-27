@@ -459,3 +459,25 @@ func TestPassiveRecordSourcesNeedNoScopeToken(t *testing.T) {
 		t.Fatal("out-of-scope target went through under the exemption")
 	}
 }
+
+// TestOneIdentityForEverySurface: the engagement's declared User-Agent
+// wins wherever it is set, the shared default answers otherwise, and the
+// convenience read follows the active engagement.
+func TestOneIdentityForEverySurface(t *testing.T) {
+	if got := UserAgentFor(nil); got != DefaultUserAgent {
+		t.Fatalf("no engagement gave %q", got)
+	}
+	e := &Engagement{UserAgent: "  audit/2026  "}
+	if got := UserAgentFor(e); got != "audit/2026" {
+		t.Fatalf("declared identity not honored: %q", got)
+	}
+	e2 := &Engagement{}
+	if got := UserAgentFor(e2); got != DefaultUserAgent {
+		t.Fatalf("blank identity gave %q", got)
+	}
+	active = &Engagement{UserAgent: "engaged/1"}
+	t.Cleanup(func() { active = nil })
+	if got := UserAgent(); got != "engaged/1" {
+		t.Fatalf("UserAgent() gave %q, want the active engagement's", got)
+	}
+}

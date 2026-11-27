@@ -33,7 +33,6 @@ import (
 	"anomis/harness/netguard"
 	"anomis/harness/operation"
 	"anomis/harness/recon"
-	"anomis/internal/build"
 	"anomis/internal/paths"
 )
 
@@ -67,11 +66,6 @@ const (
 // because a session is recon state, next to the receipts that recorded how
 // it was obtained.
 var authSessionDir = filepath.Join(paths.DataDir(), "recon", "sessions")
-
-// authUserAgent identifies the login to the target, the way the probe
-// identifies itself: traffic that reaches someone else's logs should be
-// findable in them.
-var authUserAgent = "anomis-recon/" + build.Version + " (+https://gitlab.com/emperormk01/anomis)"
 
 // replayHeaders are the request headers worth keeping with a session.
 //
@@ -318,7 +312,7 @@ func authRunLogin(ctx context.Context, spec operation.Spec) (string, error) {
 		req.Header.Set(header, value)
 	}
 	if req.Header.Get("User-Agent") == "" {
-		req.Header.Set("User-Agent", authUserAgent)
+		req.Header.Set("User-Agent", recon.UserAgent())
 	}
 
 	resp, err := client.Do(req)

@@ -64,7 +64,36 @@ const (
 //
 // It is a var because the version is injected at link time, and a const
 // would have frozen the development version into every release.
-var defaultProbeUserAgent = "anomis-recon/" + build.Version + " (+https://gitlab.com/emperormk01/anomis)"
+var defaultProbeUserAgent = DefaultUserAgent
+
+// DefaultUserAgent is the identity anomis shows a target when the
+// engagement names none: a tool identity, an honest one, with the repo to
+// ask. Every request-bearing surface reads it through UserAgentFor, so the
+// target's logs see one client, not five.
+var DefaultUserAgent = "anomis-recon/" + build.Version + " (+https://gitlab.com/emperormk01/anomis)"
+
+// UserAgentFor returns the identity a request should carry: the
+// engagement's own User-Agent when it names one, else the shared default.
+// An engagement that declares an identity is an operator speaking for the
+// traffic, and every surface honors it, not only the probe.
+func UserAgentFor(e *Engagement) string {
+	if e != nil {
+		if ua := strings.TrimSpace(e.UserAgent); ua != "" {
+			return ua
+		}
+	}
+	return DefaultUserAgent
+}
+
+// UserAgent is UserAgentFor on the active engagement. Without an active
+// engagement it is still the shared default: the box never sends Go's
+// default client agent, which is a lie of omission in the target's logs.
+func UserAgent() string {
+	if e, ok := Active(); ok {
+		return UserAgentFor(&e)
+	}
+	return UserAgentFor(nil)
+}
 
 // probeClient is the client every probe dial goes through. nil means the
 // guarded fleet client, whose transport enforces the netguard address rules
