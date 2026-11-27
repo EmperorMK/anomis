@@ -290,6 +290,11 @@ func serve() {
 				"description": "run the engagement's recon chain (probe, enum, ports, nuclei, finding) as one resumable plan, or read where each stage stands",
 				"inputSchema": playbookSchema(),
 			})
+			list = append(list, map[string]any{
+				"name":        "audit",
+				"description": "pack the engagement's evidence (record, playbook, receipts, findings, coverage) into one verified zip and return its path",
+				"inputSchema": auditSchema(),
+			})
 			answer(req.ID, map[string]any{"tools": list})
 		case "tools/call":
 			var p struct {
@@ -311,6 +316,15 @@ func serve() {
 			}
 			if p.Name == "playbook" {
 				result, err := playbookCall(p.Arguments)
+				if err != nil {
+					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
+					continue
+				}
+				answer(req.ID, map[string]any{"content": text(result)})
+				continue
+			}
+			if p.Name == "audit" {
+				result, err := auditCall(p.Arguments)
 				if err != nil {
 					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
 					continue
@@ -424,4 +438,31 @@ func playbookCall(args map[string]any) (string, error) {
 func boolArg(v any) bool {
 	b, _ := v.(bool)
 	return b
+}
+
+// auditSchema is the MCP input schema for the audit tool.
+func auditSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"out": map[string]any{
+				"type":        "string",
+				"description": "where the pack lands; default beside the engagement object",
+			},
+		},
+	}
+}
+
+// auditCall packs the engagement's evidence the way the audit command does.
+func auditCall(args map[string]any) (string, error) {
+	e, ok := recon.Active()
+	if !ok {
+		return "", playbook.ErrNoEngagement
+	}
+	out, _ := args["out"].(string)
+	packPath, files, err := packEvidence(e, out)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("evidence pack: %s\nfiles: %d (verified against the manifest)", packPath, files), nil
 }
