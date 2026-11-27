@@ -14,9 +14,9 @@ package playbook
 // earlier stage never confirmed.
 
 import (
+	"anomis/internal/anerr"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -377,4 +377,6 @@ func writeAtomic(path string, data []byte) error {
 }
 
 // ErrNoEngagement is what a playbook run without an open engagement says.
-var ErrNoEngagement = errors.New("no active engagement: open one with anomis init or engage open")
+// It is typed (internal/anerr): KindNoEngagement, so a client branches on
+// the kind instead of the words.
+var ErrNoEngagement = anerr.New(anerr.KindNoEngagement, "no active engagement: open one with anomis init or engage open")

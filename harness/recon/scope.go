@@ -15,7 +15,6 @@ package recon
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -26,17 +25,21 @@ import (
 	"time"
 
 	"anomis/harness/netguard"
+	"anomis/internal/anerr"
 	"anomis/internal/logger"
 	"anomis/internal/paths"
 )
 
+// The refusals are typed (internal/anerr): the same sentinels under the
+// same names, each carrying the kind a client branches on, and every wrap
+// of them with %w keeps the kind.
 var (
-	ErrBadURL      = errors.New("bad url")
-	ErrNoMission   = errors.New("no active engagement")
-	ErrSelfTarget  = errors.New("self-target, the host's own machine")
-	ErrOutOfScope  = errors.New("out of scope")
-	ErrRateLimited = errors.New("rate limited")
-	ErrExhausted   = errors.New("budget exhausted")
+	ErrBadURL      = anerr.New(anerr.KindBadInput, "bad url")
+	ErrNoMission   = anerr.New(anerr.KindNoEngagement, "no active engagement")
+	ErrSelfTarget  = anerr.New(anerr.KindScopeRefusal, "self-target, the host's own machine")
+	ErrOutOfScope  = anerr.New(anerr.KindScopeRefusal, "out of scope")
+	ErrRateLimited = anerr.New(anerr.KindRateLimited, "rate limited")
+	ErrExhausted   = anerr.New(anerr.KindBudgetExhausted, "budget exhausted")
 )
 
 // Engagement is one authorized mission. The fields the model cites back

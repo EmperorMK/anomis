@@ -7,6 +7,7 @@
 package main
 
 import (
+	"anomis/internal/anerr"
 	"bufio"
 	"bytes"
 	"context"
@@ -242,6 +243,18 @@ func serve() {
 	text := func(s string) []map[string]any {
 		return []map[string]any{{"type": "text", "text": s}}
 	}
+	// answerErr answers a tool call that failed: the story in prose for
+	// the model, and the kind for the client to branch on. A refusal (the
+	// scope gate said no) and a failure (a dependency broke) are different
+	// shapes of answer, and parsing prose to tell them apart is a hack.
+	// Plain errors ride as internal.
+	answerErr := func(id json.RawMessage, err error) {
+		msg := map[string]any{"content": text(err.Error()), "isError": true}
+		if kind := anerr.KindOf(err); kind != anerr.KindInternal {
+			msg["errorKind"] = kind
+		}
+		answer(id, msg)
+	}
 
 	for in.Scan() {
 		line := bytes.TrimSpace(in.Bytes())
@@ -308,7 +321,7 @@ func serve() {
 			if p.Name == "engage" {
 				result, err := engageCall(p.Arguments)
 				if err != nil {
-					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
+					answerErr(req.ID, err)
 					continue
 				}
 				answer(req.ID, map[string]any{"content": text(result)})
@@ -317,7 +330,7 @@ func serve() {
 			if p.Name == "playbook" {
 				result, err := playbookCall(p.Arguments)
 				if err != nil {
-					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
+					answerErr(req.ID, err)
 					continue
 				}
 				answer(req.ID, map[string]any{"content": text(result)})
@@ -326,7 +339,7 @@ func serve() {
 			if p.Name == "audit" {
 				result, err := auditCall(p.Arguments)
 				if err != nil {
-					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
+					answerErr(req.ID, err)
 					continue
 				}
 				answer(req.ID, map[string]any{"content": text(result)})
@@ -345,12 +358,12 @@ func serve() {
 			}
 			spec, terr := found.Translate(p.Arguments)
 			if terr != nil {
-				answer(req.ID, map[string]any{"content": text(terr.Error()), "isError": true})
+				answerErr(req.ID, terr)
 				continue
 			}
 			result, rerr := found.Run(spec)
 			if rerr != nil {
-				answer(req.ID, map[string]any{"content": text(rerr.Error()), "isError": true})
+				answerErr(req.ID, rerr)
 				continue
 			}
 			answer(req.ID, map[string]any{"content": text(result)})
