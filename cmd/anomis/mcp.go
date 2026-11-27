@@ -9,13 +9,16 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"anomis/harness/playbook"
 	"anomis/harness/recon"
+	"time"
 )
 
 // mcpVersions lists the protocol revisions this server speaks; the newest
@@ -279,8 +282,13 @@ func serve() {
 			}
 			list = append(list, map[string]any{
 				"name":        "engage",
-				"description": "open, show or close the engagement the gate enforces; open it before any request-bearing tool",
+				"description": "init, open, show, close, list or resume engagements; open one before any request-bearing tool",
 				"inputSchema": engageSchema(),
+			})
+			list = append(list, map[string]any{
+				"name":        "playbook",
+				"description": "run the engagement's recon chain (probe, enum, ports, nuclei, finding) as one resumable plan, or read where each stage stands",
+				"inputSchema": playbookSchema(),
 			})
 			answer(req.ID, map[string]any{"tools": list})
 		case "tools/call":
@@ -294,6 +302,15 @@ func serve() {
 			}
 			if p.Name == "engage" {
 				result, err := engageCall(p.Arguments)
+				if err != nil {
+					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
+					continue
+				}
+				answer(req.ID, map[string]any{"content": text(result)})
+				continue
+			}
+			if p.Name == "playbook" {
+				result, err := playbookCall(p.Arguments)
 				if err != nil {
 					answer(req.ID, map[string]any{"content": text(err.Error()), "isError": true})
 					continue
@@ -329,4 +346,82 @@ func serve() {
 			fail(req.ID, -32601, "method not found: "+req.Method)
 		}
 	}
+}
+
+// playbookSchema is the MCP input schema for the playbook tool.
+func playbookSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"mode": map[string]any{
+				"type":        "string",
+				"enum":        []string{"run", "status"},
+				"default":     "run",
+				"description": "run carries the chain as far as it goes and resumes from the checkpoint; status prints where each stage stands",
+			},
+			"stage": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "run only these stages (repeatable)",
+			},
+			"skip": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "skip these stages (repeatable)",
+			},
+			"fresh": map[string]any{
+				"type":        "boolean",
+				"description": "re-run stages that are already done",
+			},
+			"timeout": map[string]any{
+				"type":        "integer",
+				"description": "per-stage timeout in seconds, default 1800",
+			},
+		},
+	}
+}
+
+// playbookCall drives the chain the way the playbook command does, so an
+// MCP client resumes the same checkpoint the CLI wrote.
+func playbookCall(args map[string]any) (string, error) {
+	e, ok := recon.Active()
+	if !ok {
+		return "", playbook.ErrNoEngagement
+	}
+	mode, _ := args["mode"].(string)
+	plan, found, err := playbook.Load(stateDir())
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		plan = playbook.NewPlan(e.Target, playbook.HostOf(e.Target, e.InScope))
+	}
+	if mode == "status" {
+		return planText(plan), nil
+	}
+	opts := playbook.Options{
+		Only:    stringList(args["stage"]),
+		Skip:    stringList(args["skip"]),
+		Fresh:   boolArg(args["fresh"]),
+		Timeout: time.Duration(intArg(args["timeout"])) * time.Second,
+	}
+	if opts.Timeout == 0 {
+		opts.Timeout = 1800 * time.Second
+	}
+	if err := plan.Run(context.Background(), stateDir(), driveTool, opts); err != nil {
+		return "", err
+	}
+	out := planText(plan)
+	if plan.AllDone() {
+		out += "\nplaybook complete; the stage logs and the receipt trail are under the engagement"
+	} else {
+		out += "\nplaybook paused; call again to resume from the checkpoint"
+	}
+	return out, nil
+}
+
+// boolArg reads a boolean argument.
+func boolArg(v any) bool {
+	b, _ := v.(bool)
+	return b
 }

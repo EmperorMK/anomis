@@ -84,6 +84,9 @@ func main() {
 	case "engage":
 		engage(os.Args[2:])
 		return
+	case "playbook":
+		playbookCmd(os.Args[2:])
+		return
 	case "serve":
 		serve()
 		return
@@ -114,6 +117,7 @@ func usage() {
 	for _, t := range tools() {
 		fmt.Printf("  %-13s %s\n", commandName(t), firstSentence(t.Description()))
 	}
+	fmt.Printf("  %-13s %s\n", "playbook", "run the probe, enum, ports, nuclei, finding chain as one resumable plan")
 	fmt.Printf("  %-13s %s\n", "init", "create an engagement object: scope, rules, ledger, findings and receipts under one directory")
 	fmt.Printf("  %-13s %s\n", "engage", "open, show, close, list or resume engagements; the gate enforces the open one")
 	fmt.Printf("  %-13s %s\n", "serve", "speak the model context protocol (mcp) over stdio")
