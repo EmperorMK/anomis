@@ -428,3 +428,34 @@ func TestAnEngagementCanOpenThePrivateRanges(t *testing.T) {
 		t.Error("clearing the engagement did not close the range it opened")
 	}
 }
+
+// TestPassiveRecordSourcesNeedNoScopeToken: crt.sh, certspotter, rdap.org
+// and stat.ripe.net are record services, not targets, so a tight inscope
+// does not refuse them. The out-of-scope list still refuses one when the
+// operator names it.
+func TestPassiveRecordSourcesNeedNoScopeToken(t *testing.T) {
+	e := &Engagement{
+		Target:   "https://example.com",
+		InScope:  []string{"example.com"},
+		OutScope: []string{"stat.ripe.net"},
+	}
+	active = e
+	t.Cleanup(func() { active = nil })
+	for _, raw := range []string{
+		"https://crt.sh/?q=example.com",
+		"https://api.certspotter.com/v1/issuances?domain=example.com",
+		"https://rdap.org/ip/93.184.216.34",
+	} {
+		if err := Gate(raw); err != nil {
+			t.Fatalf("Gate(%s) refused a record service: %v", raw, err)
+		}
+	}
+	// The out-of-scope list outranks the record-service exemption.
+	if err := Gate("https://stat.ripe.net/whois"); err == nil {
+		t.Fatal("out-of-scope record service went through")
+	}
+	// A random host outside scope is still refused.
+	if err := Gate("https://notexample.com/"); err == nil {
+		t.Fatal("out-of-scope target went through under the exemption")
+	}
+}

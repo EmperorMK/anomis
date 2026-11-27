@@ -77,12 +77,14 @@ func TestTheGateRefusesBeforeAnythingIsDialed(t *testing.T) {
 	}
 	defer recon.Stop()
 
-	transport := &fakeTransport{keys: []string{"crt.sh"}, answers: map[string]fakeResponse{
-		"crt.sh": {status: http.StatusOK, body: "[]"},
+	transport := &fakeTransport{keys: []string{"notexample.com"}, answers: map[string]fakeResponse{
+		"notexample.com": {status: http.StatusOK, body: "[]"},
 	}}
 	opts := Options{Transport: transport}
 
-	_, _, err := fetch(context.Background(), opts, "https://crt.sh/?q=example.com", sourceCRTSH, 0)
+	// crt.sh and its fellow record services are exempt from the scope
+	// gate, so the refusal test aims at a host nothing exempts.
+	_, _, err := fetch(context.Background(), opts, "https://notexample.com/?q=example.com", sourceCRTSH, 0)
 	if err == nil {
 		t.Fatal("the fetch was allowed for a host outside the engagement")
 	}

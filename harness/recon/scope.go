@@ -305,6 +305,20 @@ func engagementPort(target string) string {
 	return parsed.Port()
 }
 
+// passiveSources are the public record services the enum tool reads: the
+// certificate transparency logs, the RDAP redirector and the routing
+// registry. They are not targets, so the scope gate does not demand they
+// sit in scope; the gate governs who gets probed about the engagement, not
+// which public record service answers the question. The out-of-scope list
+// still outranks them, so an operator who wants the box to stay off one of
+// them can say so, and the rate budget still charges every fetch.
+var passiveSources = map[string]bool{
+	"crt.sh":              true,
+	"api.certspotter.com": true,
+	"rdap.org":            true,
+	"stat.ripe.net":       true,
+}
+
 // denyCheck applies the denylist and then the allowlist, in that order.
 // Separated from Gate so the explicit-token path and the ordinary path share
 // one matching story instead of two that drift.
@@ -313,6 +327,9 @@ func denyCheck(e *Engagement, parsed *url.URL) error {
 	port := urlPort(parsed)
 	if matchTokens(e.OutScope, host, port) {
 		return fmt.Errorf("%w: %s is on the out-of-scope list", ErrOutOfScope, host)
+	}
+	if passiveSources[host] {
+		return nil
 	}
 	targetHost := ""
 	if t, err := url.Parse(strings.TrimSpace(e.Target)); err == nil {
