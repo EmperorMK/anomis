@@ -26,7 +26,7 @@ import (
 	"anomis/harness/coverage"
 	"anomis/harness/history"
 	"anomis/harness/operation"
-	"anomis/internal/paths"
+	"anomis/harness/recon"
 )
 
 // LedgerTool keeps what a sweep tried and what it sent.
@@ -465,12 +465,12 @@ func ledgerShortHash(hash string) string {
 
 // ledgerCoverageDir is where the coverage ledger lives.
 func ledgerCoverageDir() string {
-	return paths.DataDir() + "/coverage"
+	return recon.CoverageDir()
 }
 
 // ledgerReceiptsDir is where the probe writes its receipts.
 func ledgerReceiptsDir() string {
-	return paths.DataDir() + "/recon/receipts"
+	return recon.ReceiptsDir()
 }
 
 // The names this tool had before the merge.

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"anomis/harness/recon"
@@ -36,8 +37,17 @@ func engageSchema() map[string]any {
 		"properties": map[string]any{
 			"mode": map[string]any{
 				"type":        "string",
-				"enum":        []string{"open", "show", "close"},
-				"description": "open starts or replaces the engagement, show prints it, close stops it; the receipt trail stays on disk",
+				"enum":        []string{"init", "open", "show", "close", "list", "resume"},
+				"description": "init creates an engagement object (scope, rules, ledger, findings and receipts under one directory) and opens it; open starts or replaces the engagement without an object; show prints it; close stops it; list lists the objects; resume reopens one",
+			},
+			"rules": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "a rule of engagement, recorded and carried with the receipts",
+			},
+			"dir": map[string]any{
+				"type":        "string",
+				"description": "the engagement object's directory, for resume",
 			},
 			"target": map[string]any{
 				"type":        "string",
@@ -84,17 +94,54 @@ func engageCall(args map[string]any) (string, error) {
 	mode, _ := args["mode"].(string)
 	switch mode {
 	case "":
-		return "", fmt.Errorf("give mode: open, show or close")
+		return "", fmt.Errorf("give mode: init, open, show, close, list or resume")
 	case "show":
 		e, ok := recon.Active()
 		if !ok {
 			return "no engagement open", nil
 		}
-		return fmt.Sprintf("target %s\nobjective %s\nin-scope %v\nout-of-scope %v\nrpm %d cap %d",
-			e.Target, e.Objective, e.InScope, e.OutScope, e.RPM, e.RequestCap), nil
+		out := fmt.Sprintf("target %s\nobjective %s\nin-scope %v\nout-of-scope %v\nrpm %d cap %d",
+			e.Target, e.Objective, e.InScope, e.OutScope, e.RPM, e.RequestCap)
+		if len(e.Rules) > 0 {
+			out += fmt.Sprintf("\nrules of engagement %v", e.Rules)
+		}
+		if e.Dir != "" {
+			out += fmt.Sprintf("\nobject %s", e.Dir)
+		}
+		return out, nil
 	case "close":
 		recon.Stop()
 		return "engagement closed; the receipt trail stays on disk", nil
+	case "list":
+		list, err := recon.List()
+		if err != nil {
+			return "", err
+		}
+		if len(list) == 0 {
+			return "no engagement objects yet; create one with mode init", nil
+		}
+		var b strings.Builder
+		for _, e := range list {
+			state := ""
+			if e.Active {
+				state = " [open]"
+			}
+			fmt.Fprintf(&b, "%s %s%s\n", filepath.Base(e.Dir), e.Target, state)
+			if e.Objective != "" {
+				fmt.Fprintf(&b, "  objective %s\n", e.Objective)
+			}
+			if len(e.Rules) > 0 {
+				fmt.Fprintf(&b, "  rules %v\n", e.Rules)
+			}
+		}
+		return strings.TrimRight(b.String(), "\n"), nil
+	case "resume":
+		dir, _ := args["dir"].(string)
+		e, err := recon.Resume(dir)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("engagement resumed: %s\nobject %s", e.Target, e.Dir), nil
 	}
 	target, _ := args["target"].(string)
 	objective, _ := args["objective"].(string)
@@ -102,6 +149,7 @@ func engageCall(args map[string]any) (string, error) {
 	ins := stringList(args["inscope"])
 	outs := stringList(args["outscope"])
 	priv := stringList(args["allow_private"])
+	rules := stringList(args["rules"])
 	if strings.TrimSpace(target) == "" && len(ins) == 0 {
 		return "", fmt.Errorf("give target or at least one inscope token")
 	}
@@ -114,6 +162,18 @@ func engageCall(args map[string]any) (string, error) {
 		RPM:          intArg(args["rpm"]),
 		RequestCap:   intArg(args["request_cap"]),
 		AllowPrivate: priv,
+		Rules:        rules,
+	}
+	if mode == "init" {
+		created, err := recon.Create(e)
+		if err != nil {
+			return "", err
+		}
+		out := fmt.Sprintf("engagement object %s\nengagement open: %s", created.Dir, created.Target)
+		if created.RPM > 0 || created.RequestCap > 0 {
+			out += fmt.Sprintf("\nbudget: rpm %d, request cap %d", created.RPM, created.RequestCap)
+		}
+		return out, nil
 	}
 	if err := recon.SetActive(e); err != nil {
 		return "", err

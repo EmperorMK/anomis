@@ -404,7 +404,7 @@ func execute(ctx context.Context, r Request, bodyCap int, keepBody bool) (Result
 // the observation the caller asked for lives in the result, the file is
 // bookkeeping a half-broken disk must not take away.
 func writeReceipt(at time.Time, res Result) string {
-	dir := filepath.Join(receiptsBase, "recon", "receipts")
+	dir := ReceiptsDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		logger.Warn(fmt.Sprintf("recon: receipt not written: %s", err))
 		return ""

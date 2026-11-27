@@ -36,7 +36,6 @@ import (
 	"anomis/harness/operation"
 	"anomis/harness/recon"
 	"anomis/harness/verify"
-	"anomis/internal/paths"
 )
 
 // The six behaviours the one tool carries.
@@ -377,7 +376,7 @@ func (f *FindingTool) MutationKey(args map[string]any) string {
 // captured at start-up, because the data directory honours ANOMIS_HOME and a
 // process that read it once would keep answering with the first value it saw.
 func findingsDir() string {
-	return filepath.Join(paths.DataDir(), "findings")
+	return recon.FindingsDir()
 }
 
 // findingMode reads the mode argument.

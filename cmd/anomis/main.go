@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,6 +78,9 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "init":
+		initCmd(os.Args[2:])
+		return
 	case "engage":
 		engage(os.Args[2:])
 		return
@@ -110,12 +114,14 @@ func usage() {
 	for _, t := range tools() {
 		fmt.Printf("  %-13s %s\n", commandName(t), firstSentence(t.Description()))
 	}
-	fmt.Printf("  %-13s %s\n", "engage", "open, show or close the engagement the gate enforces")
+	fmt.Printf("  %-13s %s\n", "init", "create an engagement object: scope, rules, ledger, findings and receipts under one directory")
+	fmt.Printf("  %-13s %s\n", "engage", "open, show, close, list or resume engagements; the gate enforces the open one")
 	fmt.Printf("  %-13s %s\n", "serve", "speak the model context protocol (mcp) over stdio")
 	fmt.Printf("  %-13s %s\n", "version", "print the version")
 	fmt.Println()
 	fmt.Println("an engagement must be open before probe, scan-secrets or any")
-	fmt.Println("request-bearing command will fire: anomis engage open --target https://example.com")
+	fmt.Println("request-bearing command will fire. anomis init https://example.com creates")
+	fmt.Println("the engagement object and opens it; anomis engage open opens one without an object.")
 }
 
 func firstSentence(s string) string {
@@ -260,6 +266,91 @@ func runTool(t Tool, argv []string) {
 	fmt.Println(out)
 }
 
+// initArgs splits an init command line so the target may sit anywhere in
+// it. The flag package stops at the first positional argument, so a natural
+// "anomis init https://example.com --objective x" would swallow everything
+// after the url; this pulls the bare positional out and hands the flags
+// through first, the target rejoining as the one positional flag.Parse
+// leaves. --flag=value forms need no lookahead.
+var initValueFlags = map[string]bool{
+	"target": true, "objective": true, "user-agent": true,
+	"rpm": true, "request-cap": true,
+	"allow-private": true, "inscope": true, "outscope": true, "rule": true,
+}
+
+func initArgs(argv []string) []string {
+	flags := make([]string, 0, len(argv))
+	var positional []string
+	for i := 0; i < len(argv); i++ {
+		arg := argv[i]
+		if !strings.HasPrefix(arg, "-") {
+			positional = append(positional, arg)
+			continue
+		}
+		flags = append(flags, arg)
+		name := strings.TrimLeft(arg, "-")
+		if value, has := strings.CutPrefix(name, "="); has {
+			_ = value
+			continue
+		}
+		if strings.Contains(arg, "=") {
+			continue
+		}
+		name = strings.TrimLeft(name, "-")
+		if initValueFlags[name] && i+1 < len(argv) {
+			i++
+			flags = append(flags, argv[i])
+		}
+	}
+	return append(flags, positional...)
+}
+
+// initCmd creates an engagement object and opens the engagement it carries.
+// The flags match engage open, plus --rule for the operator's rules of
+// engagement. Everything the run produces, the ledger, findings and the
+// receipt trail, then lands inside the object's directory.
+func initCmd(argv []string) {
+	fs := flag.NewFlagSet("init", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	target := fs.String("target", "", "the engagement's base url; also accepted as the bare argument")
+	objective := fs.String("objective", "", "recorded on the receipts, never enforced")
+	userAgent := fs.String("user-agent", "", "the identifier every request the run sends must carry")
+	rpm := fs.Int64("rpm", 0, "requests per rolling 60s window, 0 uncapped")
+	capacity := fs.Int64("request-cap", 0, "total request ceiling for the engagement, 0 uncapped")
+	var allowPrivate multiFlag
+	fs.Var(&allowPrivate, "allow-private", "a loopback or private-address target the operator explicitly authorizes, as host, host:port or cidr (repeatable)")
+	var ins, outs, rules multiFlag
+	fs.Var(&ins, "inscope", "allowlist token: host, .suffix or host:port (repeatable)")
+	fs.Var(&outs, "outscope", "denylist token, always wins (repeatable)")
+	fs.Var(&rules, "rule", "a rule of engagement, recorded and carried with the receipts (repeatable)")
+	if err := fs.Parse(initArgs(argv)); err != nil {
+		os.Exit(2)
+	}
+	if *target == "" && fs.NArg() > 0 {
+		*target = fs.Arg(0)
+	}
+	e := recon.Engagement{
+		Target:       *target,
+		Objective:    *objective,
+		InScope:      []string(ins),
+		OutScope:     []string(outs),
+		UserAgent:    *userAgent,
+		RPM:          int(*rpm),
+		RequestCap:   int(*capacity),
+		AllowPrivate: []string(allowPrivate),
+		Rules:        []string(rules),
+	}
+	created, err := recon.Create(e)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "anomis init: %v\n", err)
+		os.Exit(2)
+	}
+	fmt.Printf("engagement object %s\nengagement open: %s\n", created.Dir, created.Target)
+	if created.RPM > 0 || created.RequestCap > 0 {
+		fmt.Printf("budget: rpm %d, request cap %d\n", created.RPM, created.RequestCap)
+	}
+}
+
 // hydrate loads the engagement the recon package persisted, so a fresh
 // process sees the same authorization, budgets record and egress grant the
 // open wrote. The engagement is opened once with anomis engage open.
@@ -271,7 +362,7 @@ func hydrate() {
 
 func engage(argv []string) {
 	if len(argv) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: anomis engage open|show|close [arguments]")
+		fmt.Fprintln(os.Stderr, "usage: anomis engage open|show|close|list|resume [arguments]")
 		os.Exit(2)
 	}
 	switch argv[0] {
@@ -285,6 +376,46 @@ func engage(argv []string) {
 		}
 		fmt.Printf("target %s\nobjective %s\nin-scope %v\nout-of-scope %v\nrpm %d cap %d\n",
 			e.Target, e.Objective, e.InScope, e.OutScope, e.RPM, e.RequestCap)
+		if len(e.Rules) > 0 {
+			fmt.Printf("rules of engagement %v\n", e.Rules)
+		}
+		if e.Dir != "" {
+			fmt.Printf("object %s\n", e.Dir)
+		}
+	case "list":
+		list, err := recon.List()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "anomis engage list: %v\n", err)
+			os.Exit(2)
+		}
+		if len(list) == 0 {
+			fmt.Println("no engagement objects yet; create one with anomis init <target>")
+			return
+		}
+		for _, e := range list {
+			state := ""
+			if e.Active {
+				state = " [open]"
+			}
+			fmt.Printf("%s %s%s\n", filepath.Base(e.Dir), e.Target, state)
+			if e.Objective != "" {
+				fmt.Printf("  objective %s\n", e.Objective)
+			}
+			if len(e.Rules) > 0 {
+				fmt.Printf("  rules %v\n", e.Rules)
+			}
+		}
+	case "resume":
+		if len(argv) < 2 {
+			fmt.Fprintln(os.Stderr, "usage: anomis engage resume <directory>")
+			os.Exit(2)
+		}
+		e, err := recon.Resume(argv[1])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "anomis engage resume: %v\n", err)
+			os.Exit(2)
+		}
+		fmt.Printf("engagement resumed: %s\nobject %s\n", e.Target, e.Dir)
 	case "close":
 		recon.Stop()
 		fmt.Println("engagement closed; the receipt trail stays on disk")

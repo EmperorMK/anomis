@@ -43,6 +43,17 @@ func DefaultWorkspaceRoot() string {
 	return filepath.Join(home, DirName, "workspace")
 }
 
+// WorkspaceRoot is where operator-facing objects live: engagement objects
+// with their rules of engagement, findings and receipts. ANOMIS_WORKSPACE
+// overrides it so tests and second installs stay hermetic; the fallback is
+// the default derived from the binary's home.
+func WorkspaceRoot() string {
+	if override := os.Getenv("ANOMIS_WORKSPACE"); override != "" {
+		return override
+	}
+	return DefaultWorkspaceRoot()
+}
+
 // FilesDir is where Telegram uploads land: photos, documents, voice notes.
 //
 // It used to be /tmp/anomis-uploads, and /tmp is wiped on reboot, so saved

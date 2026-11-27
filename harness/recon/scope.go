@@ -82,6 +82,17 @@ type Engagement struct {
 	// It is the operator's decision and it travels with the record, so the
 	// wall opens and closes with the engagement instead of with a restart.
 	AllowPrivate []string
+	// Dir names the engagement object's home on disk, set by anomis init.
+	// Empty means a bare engagement (anomis engage open): no object
+	// directory, and the ledger, findings and receipts stay in their global
+	// locations. When set, every artifact the run produces lands inside the
+	// object, so one engagement is one directory an operator can hand over.
+	Dir string
+	// Rules holds the operator's rules of engagement, recorded with the
+	// object and carried with the receipts. Like Objective it is a record,
+	// not an enforcement: the gate's hard lines stay the scope tokens and
+	// the budgets.
+	Rules []string
 	// Active is always true in a stored record: Stop clears the record
 	// rather than writing this field false.
 	Active bool

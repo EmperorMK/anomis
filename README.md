@@ -32,9 +32,13 @@ linker never loads it, and the result is a ~9 MB static binary.
 ## Quickstart
 
 ```sh
-# one engagement, recorded and enforced
-anomis engage open --target https://example.com \
-  --objective "authorized assessment" --rpm 60
+# an engagement object: scope, rules, ledger, findings and receipts under one directory
+anomis init https://example.com \
+  --objective "authorized assessment" --rpm 60 \
+  --rule "no destructive requests"
+
+# or a bare engagement, gate only, no object directory
+anomis engage open --target https://example.com --rpm 60
 
 # everything the run does passes the gate and lands in the receipt trail
 anomis probe --url https://example.com/
@@ -52,6 +56,11 @@ refuse and every request-bearing command is refused, not dialed. `--allow-privat
 exists so a lab box or loopback target can be authorized explicitly, host by
 host. `--outscope` always wins. The engagement record is persisted by the
 recon package itself, so a fresh process inherits the same authorization.
+
+An object created with `init` gathers the run under one directory: the ledger,
+the findings and the receipt trail land inside it, `engage show` names it, and
+`engage resume <directory>` reopens the engagement it recorded after a close or
+a restart. `engage list` shows what exists.
 
 ## The CLI shape
 
