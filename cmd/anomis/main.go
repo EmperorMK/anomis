@@ -23,7 +23,7 @@ import (
 )
 
 // version is stamped at release time.
-var version = "v0.1.1"
+var version = "v0.1.2"
 
 // Tool is the surface every tool command drives.
 type Tool interface {
