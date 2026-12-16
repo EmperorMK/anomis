@@ -7,8 +7,8 @@
 [![Platforms](https://img.shields.io/badge/linux%20%7C%20macos-amd64%20%7C%20arm64-blue)](#quickstart)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-lightgrey)](LICENSE)
 
-Twelve security tools for authorized assessments, with scope, rate limits,
-and receipts enforced in the binary. CLI and MCP, one static Go build.
+Security toolkit for authorized assessments, with scope, rate limits, and
+receipts enforced. CLI and MCP native support.
 
 Anomis is a standalone security assessment toolkit. The rules of an
 engagement are enforced by the tool itself instead of living in a note you
