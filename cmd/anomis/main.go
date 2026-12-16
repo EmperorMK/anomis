@@ -20,10 +20,13 @@ import (
 	"anomis/harness/operation"
 	"anomis/harness/recon"
 	"anomis/harness/tool"
+	"anomis/internal/build"
 )
 
-// version is stamped at release time.
-var version = "v0.1.2"
+// version is the display form of the single build version, with the v
+// prefix humans expect. The release build injects build.Version at link
+// time; see internal/build.
+var version = "v" + build.Version
 
 // Tool is the surface every tool command drives.
 type Tool interface {

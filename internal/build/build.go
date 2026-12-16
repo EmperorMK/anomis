@@ -17,26 +17,23 @@ const (
 
 	// Notice includes the required attribution. The complete license text is
 	// distributed separately in LICENSE and referenced by the CLI.
-	Notice = "Required Notice: Copyright " + Owner + " (https://gitlab.com/emperormk01/anomis)\nPolyForm Noncommercial License 1.0.0"
+	Notice = "Required Notice: Copyright " + Owner + " (https://github.com/EmperorMK/anomis)\nPolyForm Noncommercial License 1.0.0"
 
 	// LicenseURL points at the terms.
 	LicenseURL = "See the LICENSE file distributed with this software."
 )
 
-// Version is the release version, injected at link time.
+// Version is the release version, plain (no v prefix), injected at link
+// time with -ldflags "-X anomis/internal/build.Version=0.1.3".
 //
-// It was a constant, which meant every release reported 0.1.0 forever: the tag
-// named one version and the binary named another, and nothing failed. A tester
-// installing v0.1.1 was told it had 0.1.0. The release build now sets it with
-// -ldflags "-X", and the default below is what a plain `go build` from the tree
-// reports, which is a development build rather than pretending to be a release.
+// It is the single source every surface reads: the CLI version and usage
+// lines add the v prefix for display, the MCP serverInfo reports the same
+// value, and the default user-agent carries it too, so the surfaces cannot
+// drift apart the way a hardcoded CLI version and a separate build version
+// once did.
 //
-// The value is a var, not a const, because -X can only set a string variable.
-//
-// It tracks the next unreleased minor, so a build from the tree reads as newer
-// than the tag it was cut from. Left at 0.4.6-dev after v0.6.0 shipped, every
-// dev build claimed to be three releases behind and the dashboard and the
-// Telegram status line both reported "Update available: v0.6.0" to somebody
-// already running the code that came after it. A -dev build sorts below its own
-// release, which is what makes the real v0.6.1 still announce itself.
-var Version = "1.0.1-dev"
+// The default below is what a plain `go build` from the tree reports: a
+// development build of the current release line, not a release pretending
+// to be one. The value is a var, not a const, because -X can only set a
+// string variable.
+var Version = "0.1.3-dev"

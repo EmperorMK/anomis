@@ -70,7 +70,7 @@ var defaultProbeUserAgent = DefaultUserAgent
 // engagement names none: a tool identity, an honest one, with the repo to
 // ask. Every request-bearing surface reads it through UserAgentFor, so the
 // target's logs see one client, not five.
-var DefaultUserAgent = "anomis-recon/" + build.Version + " (+https://gitlab.com/emperormk01/anomis)"
+var DefaultUserAgent = "anomis-recon/" + build.Version + " (+https://github.com/EmperorMK/anomis)"
 
 // UserAgentFor returns the identity a request should carry: the
 // engagement's own User-Agent when it names one, else the shared default.

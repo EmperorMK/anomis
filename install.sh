@@ -1,162 +1,108 @@
 #!/bin/sh
-# anomis installer: fetch a release binary from GitLab, verify its checksum,
-# and put it on PATH.
-#
-# usage: install.sh [--packed] [--version vX.Y.Z] [--bin DIR]
-#   --packed     install the UPX-packed build instead of the full binary
-#   --version    pin a release tag (default: the latest release)
-#   --bin DIR    install directory (default: ~/.local/bin)
-#
-# a private host repo needs GITLAB_TOKEN (api scope) in the environment.
+# Install anomis.
+# Usage:
+#   curl -fsSL https://anomis.auxlo.xyz/install.sh | sh
+#   curl -fsSL https://anomis.auxlo.xyz/install.sh | sh -s -- [VERSION] [--no-modify-path]
+# Installs the anomis binary into ~/.local/bin.
+# Environment:
+#   ANOMIS_VERSION    Install a specific version (e.g. 0.1.3) instead of latest
+#   ANOMIS_BASE_URL   Override the download base URL (for mirrors and tests)
 set -eu
 
-NAME="anomis"
-PROJECT_API="https://gitlab.com/api/v4/projects/emperormk01%2Fanomis"
-RAW_BASE="https://gitlab.com/emperormk01/anomis/-/raw"
-PACKED=0
-VERSION="${AN_VERSION:-}"
-BINDIR="${AN_BIN_DIR:-$HOME/.local/bin}"
+BASE_URL="${ANOMIS_BASE_URL:-https://anomis.auxlo.xyz}"
+TARGET="${ANOMIS_VERSION:-latest}"
+NO_MODIFY_PATH=""
 
-usage() {
-  cat <<USAGE
-usage: install.sh [--packed] [--version vX.Y.Z] [--bin DIR]
-  --packed     install the UPX-packed build instead of the full binary
-  --version    pin a release tag (default: the latest release)
-  --bin DIR    install directory (default: ~/.local/bin)
-GITLAB_TOKEN (api scope) is needed when the host repo is private.
-USAGE
-}
-
-while [ $# -gt 0 ]; do
+while [ "$#" -gt 0 ]; do
   case "$1" in
-    --packed) PACKED=1 ;;
-    --version) [ $# -ge 2 ] || { usage >&2; exit 2; }; VERSION="$2"; shift ;;
-    --bin) [ $# -ge 2 ] || { usage >&2; exit 2; }; BINDIR="$2"; shift ;;
-    -h|--help) usage; exit 0 ;;
-    *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    --no-modify-path) NO_MODIFY_PATH=1; shift ;;
+    -h|--help)
+      cat <<'EOF'
+anomis installer
+
+Usage: curl -fsSL https://anomis.auxlo.xyz/install.sh | sh [-s -- [VERSION] [--no-modify-path]]
+  VERSION            Install a specific version (e.g. 0.1.3) instead of latest
+  --no-modify-path   Do not add ~/.local/bin to your shell profile
+
+Environment:
+  ANOMIS_VERSION     Same as VERSION
+  ANOMIS_BASE_URL    Override the download base URL (for mirrors and tests)
+EOF
+      exit 0 ;;
+    -*) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
+    *) TARGET="$1"; shift ;;
   esac
-  shift
 done
 
-OS=$(uname -s 2>/dev/null || echo unknown)
-ARCH=$(uname -m 2>/dev/null || echo unknown)
-case "$OS/$ARCH" in
-  Linux/x86_64|Linux/amd64) ;;
+TARGET="${TARGET#v}"
+TARGET="${TARGET#anomis-v}"
+
+case "$(uname -s)" in
+  Linux) os="linux" ;;
+  Darwin) os="macos" ;;
+  *) printf 'Unsupported operating system: %s. Build anomis from source instead: https://github.com/EmperorMK/anomis\n' "$(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch="amd64" ;;
+  arm64|aarch64) arch="arm64" ;;
+  *) printf 'Unsupported architecture: %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+platform="${os}-${arch}"
+
+command -v curl >/dev/null 2>&1 || { printf 'curl is required.\n' >&2; exit 1; }
+
+if [ "$TARGET" = "latest" ]; then
+  TARGET="$(curl -fsSL --retry 2 "${BASE_URL}/releases/latest" | tr -d '\r\n[:space:]')"
+  case "$TARGET" in
+    [0-9]*) ;;
+    *) printf 'Failed to resolve the latest anomis version from %s.\n' "$BASE_URL" >&2; exit 1 ;;
+  esac
+fi
+
+manifest="$(curl -fsSL --retry 2 "${BASE_URL}/releases/${TARGET}/manifest.json")"
+field() {
+  printf '%s\n' "$manifest" | tr -d ' \n' | sed -n "s/.*\"${platform}\":{[^}]*\"$1\":\"\([^\"]*\)\".*/\1/p"
+}
+
+verify() {
+  # verify <file> <expected-sha256>
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual="$(sha256sum "$1" | awk '{print $1}')"
+  elif command -v shasum >/dev/null 2>&1; then
+    actual="$(shasum -a 256 "$1" | awk '{print $1}')"
+  else
+    printf 'sha256sum or shasum is required to verify the download.\n' >&2; exit 1
+  fi
+  [ "$actual" = "$2" ] || { printf 'Checksum mismatch for %s\n' "$1" >&2; exit 1; }
+}
+
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+bin_dir="${HOME}/.local/bin"
+mkdir -p "$bin_dir"
+
+file="$(field file)"
+sha="$(field sha256)"
+[ -n "$file" ] && [ -n "$sha" ] || { printf 'No anomis build for %s in %s.\n' "$platform" "$TARGET" >&2; exit 1; }
+printf 'Downloading anomis %s (%s)...\n' "$TARGET" "$platform"
+curl -fsSL --retry 2 -o "${tmp_dir}/${file}" "${BASE_URL}/releases/${TARGET}/${file}"
+verify "${tmp_dir}/${file}" "$sha"
+chmod 755 "${tmp_dir}/${file}"
+mv "${tmp_dir}/${file}" "${bin_dir}/anomis"
+
+case ":${PATH}:" in
+  *":${bin_dir}:"*) ;;
   *)
-    echo "release builds are linux/amd64 only (this box: $OS/$ARCH)" >&2
-    exit 1
+    if [ -z "$NO_MODIFY_PATH" ]; then
+      line="export PATH=\"\$HOME/.local/bin:\$PATH\""
+      for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+        if [ -f "$rc" ] && ! grep -qF '.local/bin' "$rc"; then printf '\n%s\n' "$line" >> "$rc"; fi
+      done
+      printf 'Added %s to PATH in your shell profile (restart the shell to use it).\n' "$bin_dir"
+    fi
     ;;
 esac
 
-DOWNLOADER=""
-if command -v curl >/dev/null 2>&1; then
-  DOWNLOADER=curl
-elif command -v wget >/dev/null 2>&1; then
-  DOWNLOADER=wget
-else
-  echo "need curl or wget to download" >&2
-  exit 1
-fi
-
-http_get() { # url -> stdout
-  if [ -n "${GITLAB_TOKEN:-}" ]; then
-    if [ "$DOWNLOADER" = curl ]; then
-      curl -fsSL -H "PRIVATE-TOKEN: $GITLAB_TOKEN" "$1"
-    else
-      wget -qO- --header="PRIVATE-TOKEN: $GITLAB_TOKEN" "$1"
-    fi
-  else
-    if [ "$DOWNLOADER" = curl ]; then
-      curl -fsSL "$1"
-    else
-      wget -qO- "$1"
-    fi
-  fi
-}
-
-http_download() { # url outfile
-  if [ -n "${GITLAB_TOKEN:-}" ]; then
-    if [ "$DOWNLOADER" = curl ]; then
-      curl -fsSL -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -o "$2" "$1"
-    else
-      wget -qO "$2" --header="PRIVATE-TOKEN: $GITLAB_TOKEN" "$1"
-    fi
-  else
-    if [ "$DOWNLOADER" = curl ]; then
-      curl -fsSL -o "$2" "$1"
-    else
-      wget -qO "$2" "$1"
-    fi
-  fi
-}
-
-if [ -z "$VERSION" ]; then
-  releases=$(http_get "$PROJECT_API/releases") || {
-    echo "could not read the release list from gitlab." >&2
-    echo "if the host repo is private, export GITLAB_TOKEN (api scope) and retry." >&2
-    exit 1
-  }
-  VERSION=$(printf '%s' "$releases" | grep -o '"tag_name":"[^"]*"' | sed 's/"tag_name":"\(.*\)"/\1/' | awk '
-    {
-      v = $0; sub(/^v/, "", v)
-      split(v, a, ".")
-      k = (a[1] + 0) * 1000000 + (a[2] + 0) * 1000 + (a[3] + 0)
-      if (k > bestk) { bestk = k; best = "v" v }
-    }
-    END { print best }')
-  if [ -z "$VERSION" ]; then
-    echo "no releases published yet." >&2
-    exit 1
-  fi
-fi
-case "$VERSION" in
-  v*) ;;
-  *) VERSION="v$VERSION" ;;
-esac
-VER="${VERSION#v}"
-
-ASSET="$NAME-$VER-linux-amd64"
-if [ "$PACKED" = 1 ]; then
-  ASSET="$ASSET.upx"
-fi
-BASE="$RAW_BASE/dist-$VERSION"
-
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT INT TERM
-
-http_download "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || {
-  echo "could not download SHA256SUMS for $VERSION (release missing its dist branch?)" >&2
-  exit 1
-}
-http_download "$BASE/$ASSET" "$TMP/$ASSET" || {
-  echo "could not download $ASSET from $BASE" >&2
-  exit 1
-}
-
-command -v sha256sum >/dev/null 2>&1 || {
-  echo "need sha256sum to verify the download" >&2
-  exit 1
-}
-EXPECTED=$(awk -v f="$ASSET" '$2==f{print $1}' "$TMP/SHA256SUMS")
-if [ -z "$EXPECTED" ]; then
-  echo "no checksum for $ASSET in SHA256SUMS" >&2
-  exit 1
-fi
-printf '%s  %s
-' "$EXPECTED" "$TMP/$ASSET" | sha256sum -c - >/dev/null 2>&1 || {
-  echo "checksum mismatch for $ASSET" >&2
-  exit 1
-}
-
-mkdir -p "$BINDIR"
-mv "$TMP/$ASSET" "$BINDIR/$NAME"
-chmod 755 "$BINDIR/$NAME"
-
-case ":$PATH:" in
-  *":$BINDIR:"*) ;;
-  *) echo "note: $BINDIR is not on PATH" >&2 ;;
-esac
-
-echo "$NAME $VERSION installed at $BINDIR/$NAME"
-echo 'state self-provisions under ~/.config/anomis on first use'
-
+printf 'Installed anomis %s to %s\n' "$TARGET" "${bin_dir}/anomis"
+printf 'Run: %s/anomis help\n' "$bin_dir"
