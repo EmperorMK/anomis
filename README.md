@@ -7,13 +7,12 @@
 [![Platforms](https://img.shields.io/badge/linux%20%7C%20macos-amd64%20%7C%20arm64-blue)](#quickstart)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-lightgrey)](LICENSE)
 
-**Security tooling that refuses to fire outside an authorized engagement.**
+Twelve security tools for authorized assessments, with scope, rate limits,
+and receipts enforced in the binary. CLI and MCP, one static Go build.
 
-Anomis is a standalone security assessment toolkit in one static Go binary.
-It gives you twelve recon and assessment tools behind one scope gate, one
-rate budget, and one receipt trail, so the rules of an engagement are
-enforced by the tool itself instead of living in a note you hope everyone
-remembered to read.
+Anomis is a standalone security assessment toolkit. The rules of an
+engagement are enforced by the tool itself instead of living in a note you
+hope everyone remembered to read.
 
 Drive it from a terminal, call it from a shell script or CI job, or serve it
 over MCP (`anomis serve`) to any compatible client or AI agent. No companion
