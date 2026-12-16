@@ -7,20 +7,64 @@
 [![Platforms](https://img.shields.io/badge/linux%20%7C%20macos-amd64%20%7C%20arm64-blue)](#quickstart)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-lightgrey)](LICENSE)
 
-Anomis is a drivable CLI carrying Ceraa's security tool set: the same twelve
-tool schemas, the same scope gate, the same rate budget and the same receipt
-trail, driven from a terminal instead of a chat. It lives in its own repo so
-the binary stays small and the bot stays out of the build, and Ceraa can use
-it as an opt-in plugin addon (shelling out to the `anomis` binary keeps the
-two fully decoupled), but anyone can drive it standalone. The same tool set
-is also served over MCP (`anomis serve`), so an agent and a human at a
-terminal work under exactly the same rules.
+**Security tooling that refuses to fire outside an authorized engagement.**
 
-The twelve tools: `probe`, `scan-secrets`, `auth`, `cred`, `sweep`, `nuclei`,
-`finding`, `ledger`, `ports`, `enum`, `ldap`, `kerb`. Around them sit
-`playbook` (the recon chain as one resumable plan), `audit` (the engagement
-evidence packed into one verified zip), `init` and `engage` (the engagement
-object and its gate).
+Anomis is a standalone security assessment toolkit in one static Go binary.
+It gives you twelve recon and assessment tools behind one scope gate, one
+rate budget, and one receipt trail, so the rules of an engagement are
+enforced by the tool itself instead of living in a note you hope everyone
+remembered to read.
+
+Drive it from a terminal, call it from a shell script or CI job, or serve it
+over MCP (`anomis serve`) to any compatible client or AI agent. No companion
+app, account, chat bot, or hosted service is required, and every surface
+works under exactly the same rules: if a target is out of scope, Anomis
+refuses before it dials.
+
+## Why Anomis
+
+Most security tools will happily fire at whatever you point them at. Anomis
+starts from the opposite assumption: authorization first, traffic second.
+
+- **Scope is enforced, not documented.** Open an engagement with its target,
+  objective, rules, and rate budget. Request-bearing commands refuse to run
+  outside it, and an explicit out-of-scope entry always wins.
+- **Every request leaves a receipt.** What was sent, where, and what came
+  back lands in a trail you can inspect, replay with one thing changed, and
+  pack into a verified evidence zip with `anomis audit`.
+- **Findings stay honest.** Record confirmed findings, ruled-out leads, and
+  open proof gaps with evidence, counterarguments, and CVSS, then render the
+  report from the same record.
+- **Humans and agents share one discipline.** The CLI flags are generated
+  from the same tool schemas the MCP server exposes, so a person at a
+  terminal and an agent over MCP get identical tools, identical refusals,
+  and identical receipts.
+- **Refusals are typed.** Scope refusals, no-engagement, rate-limited,
+  budget-exhausted, and bad-input carry distinct kinds, exit code 2 on the
+  CLI and `errorKind` over MCP, so calling code can branch on them instead
+  of parsing prose.
+
+## The tools
+
+| Tool | What it does |
+| --- | --- |
+| `probe` | Send one HTTP request and get the observation: status, timing, headers, redirect, body hash, and a receipt |
+| `scan-secrets` | Audit a page and its same-origin JavaScript and source maps for embedded secrets and leaked keys |
+| `sweep` | Walk site paths for content discovery, or mutate one parameter and report marker hits and response deltas |
+| `ports` | Map the TCP ports of one host |
+| `enum` | Passive collection from public sources |
+| `nuclei` | Run Nuclei-format HTTP templates and report what matched |
+| `auth` | Keep a logged-in session: log in, store it, replay requests with it; cookie values never leave the machine |
+| `cred` | Test a list of credentials against a login endpoint |
+| `ldap` | Read an Active Directory over LDAP or LDAPS: rootDSE, users, groups, computers, SPNs, and trusts |
+| `kerb` | Ask a KDC for AS-REP replies and check candidate passwords against them offline |
+| `finding` | Keep the finding record, with PoC, evidence, counterargument, CVSS, and verification verdicts |
+| `ledger` | Track coverage, read the receipt trail, and replay recorded requests |
+
+Around the twelve sit `init` and `engage` for the engagement itself,
+`playbook` for running the probe, enum, ports, nuclei, and finding chain as
+one resumable plan, and `audit` for packing the whole engagement record into
+one verified zip.
 
 ## Quickstart
 
@@ -92,7 +136,7 @@ engagement closed; the receipt trail stays on disk
 yours will differ.)
 
 With an engagement open, the request-bearing tools fire under its scope,
-budget and rules, and every request lands in the receipt trail:
+budget, and rules, and every request lands in the receipt trail:
 
 ```sh
 anomis probe --url https://example.com/
@@ -107,37 +151,53 @@ anomis audit
 Only point these at systems you are authorized to assess. The engagement is
 the discipline, not a permission slip.
 
+## Use it your way
+
+**From the terminal.** `anomis help` lists every command with its one-liner,
+and `anomis probe --help` prints a tool's own description and full flag
+list. Flags are generated from each tool's schema, one flag per property, so
+the CLI and the schemas never drift. Modes can be given as the first word
+(`anomis finding list`) or as `--mode list`. Arrays repeat
+(`--ports 443 --ports 8443`), and object-ish arguments take JSON or plain
+text (`probe --body '{"user":"x"}'`).
+
+**From scripts and automation.** Anomis is a single binary with typed
+refusals and meaningful exit codes, so shell scripts, CI jobs, and other
+programs can drive it directly and react to scope, budget, and input errors
+without scraping prose.
+
+**Over MCP.** `anomis serve` speaks the Model Context Protocol over stdio,
+exposing the same twelve tools with the same gate, budget, and receipt
+trail. Point any MCP client at it:
+
+```json
+{
+  "mcpServers": {
+    "anomis": {
+      "command": "anomis",
+      "args": ["serve"]
+    }
+  }
+}
+```
+
+Whichever surface you choose, an engagement still has to be open before any
+request-bearing tool will fire. That is the point.
+
 ## The engagement
 
 With no engagement open, `probe` and `scan-secrets` refuse and every
 request-bearing command is refused, not dialed. `--allow-private` exists so a
 lab box or loopback target can be authorized explicitly, host by host.
-`--outscope` always wins. The engagement record is persisted by the recon
-package itself, so a fresh process inherits the same authorization.
+`--outscope` always wins. The engagement record is persisted by Anomis
+itself, so a fresh process inherits the same authorization.
 
 An object created with `init` gathers the run under one directory: the
-ledger, the findings and the receipt trail land inside it, `engage show`
+ledger, the findings, and the receipt trail land inside it, `engage show`
 names it, and `engage resume <directory>` reopens the engagement it recorded
 after a close or a restart. `engage list` shows what exists. A bare
-engagement without an object directory is `anomis engage open --target
-https://example.com --rpm 60`.
-
-Refusals are typed, so a calling client can branch on them: scope refusals,
-no-engagement, rate-limited, budget-exhausted and bad-input carry distinct
-kinds on the CLI (exit code 2) and as `errorKind` on the MCP face.
-
-## The CLI shape
-
-Flags are generated from each tool's own schema, one flag per property, so
-the CLI and the tool schemas never drift. Modes can be given as the first
-word (`anomis finding list`) or as `--mode list`. Arrays repeat
-(`--ports 443 --ports 8443`), object-ish arguments take JSON or plain text
-(`probe --body '{"user":"x"}'`).
-
-`anomis help` lists every command with its one-liner; `anomis probe --help`
-prints the tool's own description and full flag list. `anomis serve` speaks
-the Model Context Protocol over stdio with the same schemas, gate, budget
-and receipt trail.
+engagement without an object directory is
+`anomis engage open --target https://example.com --rpm 60`.
 
 ## Environment
 
@@ -152,7 +212,7 @@ and receipt trail.
 ## Notes
 
 - The rate budget (`--rpm`, `--request-cap`) binds within one process; the
-  engagement record, the receipt trail and the findings persist across runs.
+  engagement record, the receipt trail, and the findings persist across runs.
 - Cookie values never leave the machine; `auth` stores sessions under the
   data directory.
 - Receipts land in `$ANOMIS_HOME/recon/...` as JSON; `ledger replay` can
